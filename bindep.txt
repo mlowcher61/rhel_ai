@@ -1,0 +1,11 @@
+# System-level dependencies for the rhel_ai execution environment.
+# Format: https://docs.opendev.org/opendev/bindep/latest/readme.html
+
+# Required by infra.ai.baremetal_iso role for ISO remastering
+lorax-lite [platform:rpm]
+
+# Required for OCI image pulls from registry.redhat.io
+skopeo [platform:rpm]
+
+# Git for collection installs from git sources
+git [platform:rpm]

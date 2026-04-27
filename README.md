@@ -1,89 +1,157 @@
-# rhel_ai
+# rhel_ai — Ansible Automation Platform Project
 
-An Ansible role that fully configures a [RHEL AI](https://www.redhat.com/en/technologies/linux-platforms/enterprise-linux/ai) host using Red Hat's official Ansible collections. It handles every step — InstructLab initialisation, model download, serve configuration, and systemd service management — behind a single variable-driven interface.
+An **Ansible Automation Platform (AAP) Project** that configures [RHEL AI](https://www.redhat.com/en/technologies/linux-platforms/enterprise-linux/ai) hosts end-to-end. Sync this repo as a Project in AAP Controller, then run the included playbooks as Job Templates.
 
-The default model is **granite-8b-starter-v1**, Red Hat's enterprise-ready Granite 8B model shipped with RHEL AI 1.4.
+The default model is **granite-8b-starter-v1**, served on `vllm` over an OpenAI-compatible API.
 
----
-
-## Requirements
-
-| Requirement | Notes |
-|---|---|
-| RHEL AI 1.4+ host | Bootable image from [Red Hat Customer Portal](https://access.redhat.com/products/red-hat-enterprise-linux-ai) |
-| GPU | NVIDIA GPU required for `vllm` backend; `llama-cpp` can run on CPU |
-| Red Hat subscription | Required to pull models from `registry.redhat.io` |
-| Ansible ≥ 2.15 | Run from a control node (not the RHEL AI host itself) |
-| Python ≥ 3.9 | On the RHEL AI managed node |
-
-### Collection dependencies
-
-Install before running:
-
-```bash
-ansible-galaxy collection install -r requirements.yml
-```
-
-This installs:
-- `redhat.ai` — certified collection providing `ilab_init`, `ilab_model_download`, `ilab_config`, and the `ilab_serve` role
-- `infra.ai` — validated collection for cloud/baremetal provisioning (available if you need to provision the host first)
-
-> Both collections are available on [Ansible Automation Hub](https://console.redhat.com/ansible/automation-hub) and require a Red Hat subscription.
+This Project ships with everything AAP needs:
+- An **execution environment** definition (`ansible-builder`) with all collections, Python deps, and system deps pre-baked
+- A **Job Template survey** (`playbooks/survey.json`) for runtime configuration without editing files
+- A **role** (`roles/rhel_ai/`) wrapping the `redhat.ai` collection's primitives behind one variable-driven interface
+- A **sample inventory** for development; in production use AAP dynamic inventory sources
 
 ---
 
-## Quickstart
+## Repository layout
 
-### 1. Get registry credentials
-
-The Granite model is pulled from `registry.redhat.io`. Generate a service account token at:
-
-**https://access.redhat.com/terms-based-registry/**
-
-### 2. Create your inventory
-
-```ini
-# inventory.ini
-[rhelai]
-my-rhelai-host.example.com ansible_user=cloud-user
+```
+ansible.cfg                         AAP-friendly defaults (roles_path, callbacks)
+bindep.txt                          System packages baked into the EE
+requirements.txt                    Python packages baked into the EE
+collections/
+  requirements.yml                  redhat.ai + infra.ai + transitive deps
+execution-environments/
+  rhel-ai-ee.yml                    ansible-builder spec — produces rhel-ai-ee:latest
+inventories/
+  sample/hosts.yml                  Reference inventory (use AAP Inventory in prod)
+playbooks/
+  configure.yml                     Main Job Template entry point
+  teardown.yml                      Stop/disable the model service
+  survey.json                       AAP Job Template survey spec
+roles/
+  rhel_ai/                          The role doing the actual work
+    defaults/main.yml
+    tasks/{main,insights,init,download,configure,serve}.yml
+    meta/main.yml
 ```
 
-### 3. Store credentials with Ansible Vault
+---
+
+## Setup in AAP Controller
+
+### 1. Build and publish the Execution Environment
+
+On a build host with `ansible-builder` and `podman`:
 
 ```bash
-ansible-vault create vars/secrets.yml
+git clone https://github.com/mlowcher61/rhel_ai.git
+cd rhel_ai
+
+ansible-builder build \
+  -f execution-environments/rhel-ai-ee.yml \
+  -t rhel-ai-ee:latest \
+  --container-runtime podman
+
+# Tag and push to your private registry / Automation Hub
+podman tag rhel-ai-ee:latest registry.example.com/rhel-ai-ee:latest
+podman push registry.example.com/rhel-ai-ee:latest
 ```
 
-Add to the file:
+In AAP Controller:
+- **Administration → Execution Environments → Add**
+- Name: `rhel-ai-ee`
+- Image: `registry.example.com/rhel-ai-ee:latest`
+- Pull: `Always` (during development) / `Missing` (in steady state)
+- Registry credential: select your registry credential
 
+### 2. Add registry.redhat.io as a Custom Credential Type
+
+The role needs `rhel_ai_registry_username` and `rhel_ai_registry_password` to pull the Granite model. Create a Custom Credential Type so these are injected as `extra_vars` at run time.
+
+**Administration → Credential Types → Add**
+
+Name: `RHEL AI Registry`
+
+Input configuration:
 ```yaml
-vault_registry_username: "your-service-account-name"
-vault_registry_password: "your-service-account-token"
-vault_api_token: "choose-a-token-for-the-model-api"   # optional
+fields:
+  - id: rhel_ai_registry_username
+    type: string
+    label: Service account username
+  - id: rhel_ai_registry_password
+    type: string
+    label: Service account token
+    secret: true
+required:
+  - rhel_ai_registry_username
+  - rhel_ai_registry_password
 ```
 
-### 4. Run the playbook
-
-```bash
-ansible-playbook playbooks/configure.yml \
-  -i inventory.ini \
-  --ask-vault-pass
+Injector configuration:
+```yaml
+extra_vars:
+  rhel_ai_registry_username: '{{ rhel_ai_registry_username }}'
+  rhel_ai_registry_password: '{{ rhel_ai_registry_password }}'
 ```
 
-The playbook will:
-1. Opt out of Red Hat Insights telemetry (optional, controlled by `rhel_ai_insights_opt_out`)
-2. Initialise InstructLab configuration (`ilab config init`)
-3. Download `granite-8b-starter-v1` from `registry.redhat.io/rhelai1/`
-4. Configure the serve endpoint (host, port, backend, GPU count, API token)
-5. Start and enable the `ilab_serve` systemd user service
+Then **Resources → Credentials → Add** an instance using this type. Get the actual service account token at https://access.redhat.com/terms-based-registry/.
 
-Once complete, the model is available at `http://<host>:8000` (or your configured port) with an OpenAI-compatible API.
+### 3. Create the Project
+
+**Resources → Projects → Add**
+
+| Field | Value |
+|---|---|
+| Name | `rhel_ai` |
+| Source Control Type | `Git` |
+| Source Control URL | `https://github.com/mlowcher61/rhel_ai.git` |
+| Source Control Branch | `main` |
+| Default Execution Environment | `rhel-ai-ee` |
+| Update Revision on Launch | ✅ |
+
+### 4. Create the Inventory
+
+**Resources → Inventories → Add → Inventory**, then add hosts manually or attach an Inventory Source (AWS / Azure / GCP / OpenShift). Add hosts to a group called `rhelai`.
+
+### 5. Create the Job Template
+
+**Resources → Templates → Add → Job Template**
+
+| Field | Value |
+|---|---|
+| Name | `Configure RHEL AI` |
+| Inventory | (your RHEL AI inventory) |
+| Project | `rhel_ai` |
+| Execution Environment | `rhel-ai-ee` |
+| Playbook | `playbooks/configure.yml` |
+| Credentials | Machine credential + your `RHEL AI Registry` credential |
+
+Save, then open the Template and click **Survey → Edit Survey**. Click the import icon and paste the contents of `playbooks/survey.json`, or recreate the questions manually using that file as a reference.
+
+### 6. Launch
+
+**Templates → Configure RHEL AI → Launch.** The survey prompts for model, backend, GPU count, port, and (optionally) an API token. The registry credential is injected automatically.
 
 ---
 
-## Role Variables
+## What the role does
 
-All variables are defined in `defaults/main.yml` and can be overridden in your playbook or inventory.
+When the Job runs, the `rhel_ai` role on each target host:
+
+1. **Validates** that registry credentials were provided (fails fast otherwise)
+2. **Opts out of Red Hat Insights** by writing `/etc/ilab/insights-opt-out` (controlled by `rhel_ai_insights_opt_out`)
+3. **Initialises InstructLab** via `redhat.ai.ilab_init` (idempotent — skipped if config exists)
+4. **Downloads the model** via `redhat.ai.ilab_model_download` from `registry.redhat.io/rhelai1/<model>:<release>`
+5. **Configures serving** via `redhat.ai.ilab_config` — host, port, backend, GPU count, optional bearer token
+6. **Manages the systemd user service** via the `redhat.ai.ilab_serve` role — restarts only when config changed
+
+After completion, the model is reachable at `http://<host>:<port>/v1/...` (OpenAI-compatible).
+
+---
+
+## Role variables
+
+All variables come from `roles/rhel_ai/defaults/main.yml`. Override via the survey, inventory, or `extra_vars`.
 
 ### Model
 
@@ -94,20 +162,12 @@ All variables are defined in `defaults/main.yml` and can be overridden in your p
 | `rhel_ai_model_registry_url` | `docker://registry.redhat.io` | OCI registry base URL |
 | `rhel_ai_model_registry_namespace` | `rhelai1` | Namespace within the registry |
 
-To use a different Granite model, override `rhel_ai_model_name`:
-
-```yaml
-rhel_ai_model_name: granite-8b-lab-v1
-```
-
-### Registry credentials (required)
+### Registry credentials (required — provide via Custom Credential Type)
 
 | Variable | Default | Description |
 |---|---|---|
 | `rhel_ai_registry_username` | `""` | Red Hat registry service account username |
 | `rhel_ai_registry_password` | `""` | Red Hat registry service account token |
-
-These are **required**. The role will fail fast with a clear message if they are not set. Always store them in Ansible Vault — they are passed with `no_log: true`.
 
 ### Serving
 
@@ -115,65 +175,32 @@ These are **required**. The role will fail fast with a clear message if they are
 |---|---|---|
 | `rhel_ai_serve_host` | `0.0.0.0` | Interface the model service binds to |
 | `rhel_ai_serve_port` | `8000` | Port the model service listens on |
-| `rhel_ai_serve_backend` | `vllm` | Backend engine: `vllm` (GPU) or `llama-cpp` (CPU) |
-| `rhel_ai_serve_gpu_count` | `1` | Number of GPUs to use — must match your instance |
-| `rhel_ai_serve_api_token` | `""` | Bearer token to protect the API endpoint; empty = unauthenticated |
-| `rhel_ai_serve_state` | `started` | Systemd service state: `started` or `stopped` |
+| `rhel_ai_serve_backend` | `vllm` | `vllm` (GPU) or `llama-cpp` (CPU) |
+| `rhel_ai_serve_gpu_count` | `1` | Number of GPUs — must match the host |
+| `rhel_ai_serve_api_token` | `""` | Bearer token to protect the API; empty = unauthenticated |
+| `rhel_ai_serve_state` | `started` | Systemd service state — `started` or `stopped` |
 | `rhel_ai_serve_enabled` | `true` | Enable service to start on boot |
 
 ### Miscellaneous
 
 | Variable | Default | Description |
 |---|---|---|
-| `rhel_ai_config_force_init` | `false` | Set `true` to regenerate InstructLab config even if it already exists |
+| `rhel_ai_config_force_init` | `false` | Set `true` to regenerate InstructLab config |
 | `rhel_ai_insights_opt_out` | `true` | Write `/etc/ilab/insights-opt-out` to disable telemetry |
-
----
-
-## Example: Use in your own playbook
-
-```yaml
-- name: Configure RHEL AI
-  hosts: rhelai
-  gather_facts: true
-  roles:
-    - role: mlowcher61.rhel_ai
-      vars:
-        rhel_ai_registry_username: "{{ vault_registry_username }}"
-        rhel_ai_registry_password: "{{ vault_registry_password }}"
-        rhel_ai_serve_gpu_count: 2
-        rhel_ai_serve_api_token: "{{ vault_api_token }}"
-        rhel_ai_serve_backend: vllm
-```
-
-## Example: Stop the model service
-
-```yaml
-- role: mlowcher61.rhel_ai
-  vars:
-    rhel_ai_registry_username: "{{ vault_registry_username }}"
-    rhel_ai_registry_password: "{{ vault_registry_password }}"
-    rhel_ai_serve_state: stopped
-    rhel_ai_serve_enabled: false
-```
 
 ---
 
 ## Validating the deployment
 
-Once the role completes, verify the model is serving:
+After the Job completes, verify the model is serving:
 
 ```bash
 # Health check
 curl http://<host>:8000/health
 
-# List available models
-curl http://<host>:8000/v1/models \
-  -H "Authorization: Bearer <your-api-token>"
-
-# Send a completion request
+# OpenAI-compatible completion
 curl http://<host>:8000/v1/completions \
-  -H "Authorization: Bearer <your-api-token>" \
+  -H "Authorization: Bearer <api-token>" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "/root/.cache/instructlab/models/granite-8b-starter-v1",
@@ -182,25 +209,23 @@ curl http://<host>:8000/v1/completions \
   }'
 ```
 
+For automated validation inside AAP, add a follow-up task to a separate Job Template that uses `redhat.ai.completion` to ping the deployed model.
+
 ---
 
-## Repository structure
+## Local development (optional)
 
-```
-defaults/
-  main.yml              All variables with defaults
-tasks/
-  main.yml              Entry point — validates vars, orchestrates sub-tasks
-  insights.yml          Writes /etc/ilab/insights-opt-out (become: true)
-  init.yml              redhat.ai.ilab_init — creates InstructLab config
-  download.yml          redhat.ai.ilab_model_download — pulls model OCI image
-  configure.yml         redhat.ai.ilab_config — sets host, port, backend, GPUs
-  serve.yml             Includes redhat.ai.ilab_serve — manages systemd service
-meta/
-  main.yml              Galaxy metadata
-playbooks/
-  configure.yml         Example playbook with vault integration
-requirements.yml        Collection dependencies (redhat.ai, infra.ai)
+You can run this Project outside AAP using `ansible-navigator`, which uses the same EE:
+
+```bash
+ansible-galaxy collection install -r collections/requirements.yml
+pip install -r requirements.txt
+
+ansible-navigator run playbooks/configure.yml \
+  -i inventories/sample/hosts.yml \
+  --eei rhel-ai-ee:latest \
+  -e rhel_ai_registry_username=<user> \
+  -e rhel_ai_registry_password=<token>
 ```
 
 ---

@@ -1,0 +1,13 @@
+---
+# Stop and disable the model serving service.
+# Use this Job Template when you want to take a host out of rotation
+# without uninstalling InstructLab or removing the model.
+
+- name: Stop RHEL AI model serving
+  hosts: rhelai
+  gather_facts: true
+  roles:
+    - role: rhel_ai
+      vars:
+        rhel_ai_serve_state: stopped
+        rhel_ai_serve_enabled: false

@@ -1,0 +1,74 @@
+{
+  "name": "Configure RHEL AI",
+  "description": "Survey for the Configure RHEL AI Job Template. Import via AAP Controller -> Templates -> (template) -> Survey.",
+  "spec": [
+    {
+      "question_name": "Model name",
+      "question_description": "OCI image name under registry.redhat.io/rhelai1/",
+      "required": false,
+      "type": "multiplechoice",
+      "variable": "rhel_ai_model_name",
+      "min": null,
+      "max": null,
+      "default": "granite-8b-starter-v1",
+      "choices": [
+        "granite-8b-starter-v1",
+        "granite-8b-lab-v1",
+        "granite-7b-starter-v1",
+        "granite-7b-lab-v1",
+        "mixtral-8x7b-instruct-v0-1"
+      ],
+      "new_question": true
+    },
+    {
+      "question_name": "Model release",
+      "question_description": "OCI image tag (version)",
+      "required": false,
+      "type": "text",
+      "variable": "rhel_ai_model_release",
+      "default": "latest",
+      "new_question": true
+    },
+    {
+      "question_name": "Serving backend",
+      "question_description": "vllm requires GPU; llama-cpp can run on CPU",
+      "required": false,
+      "type": "multiplechoice",
+      "variable": "rhel_ai_serve_backend",
+      "default": "vllm",
+      "choices": ["vllm", "llama-cpp"],
+      "new_question": true
+    },
+    {
+      "question_name": "GPU count",
+      "question_description": "Number of GPUs to use — must match the host hardware",
+      "required": false,
+      "type": "integer",
+      "variable": "rhel_ai_serve_gpu_count",
+      "min": 1,
+      "max": 8,
+      "default": 1,
+      "new_question": true
+    },
+    {
+      "question_name": "Listen port",
+      "question_description": "Port for the OpenAI-compatible model API",
+      "required": false,
+      "type": "integer",
+      "variable": "rhel_ai_serve_port",
+      "min": 1024,
+      "max": 65535,
+      "default": 8000,
+      "new_question": true
+    },
+    {
+      "question_name": "API token (optional)",
+      "question_description": "Bearer token to protect the model endpoint. Leave blank for unauthenticated access.",
+      "required": false,
+      "type": "password",
+      "variable": "rhel_ai_serve_api_token",
+      "default": "",
+      "new_question": true
+    }
+  ]
+}
