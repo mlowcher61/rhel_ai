@@ -1,0 +1,25 @@
+---
+# Model pulled from registry.redhat.io/rhelai1/
+rhel_ai_model_name: granite-8b-starter-v1
+rhel_ai_model_release: latest
+rhel_ai_model_registry_url: docker://registry.redhat.io
+rhel_ai_model_registry_namespace: rhelai1
+
+# registry.redhat.io credentials — must be provided
+rhel_ai_registry_username: ""
+rhel_ai_registry_password: ""
+
+# InstructLab serve configuration
+rhel_ai_serve_host: "0.0.0.0"
+rhel_ai_serve_port: 8000
+rhel_ai_serve_backend: vllm        # vllm or llama-cpp
+rhel_ai_serve_gpu_count: 1
+rhel_ai_serve_api_token: ""        # empty = no auth
+rhel_ai_serve_state: started       # started or stopped
+rhel_ai_serve_enabled: true
+
+# Set true to re-generate config even if it already exists
+rhel_ai_config_force_init: false
+
+# Opt out of Red Hat Insights telemetry
+rhel_ai_insights_opt_out: true

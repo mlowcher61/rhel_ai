@@ -1,0 +1,10 @@
+---
+- name: Download {{ rhel_ai_model_name }} model from registry.redhat.io
+  redhat.ai.ilab_model_download:
+    name: "{{ rhel_ai_model_name }}"
+    release: "{{ rhel_ai_model_release }}"
+    registry_url: "{{ rhel_ai_model_registry_url }}"
+    registry_namespace: "{{ rhel_ai_model_registry_namespace }}"
+    registry_username: "{{ rhel_ai_registry_username }}"
+    registry_password: "{{ rhel_ai_registry_password }}"
+  no_log: true

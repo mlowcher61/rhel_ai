@@ -1,0 +1,9 @@
+---
+- name: Manage ilab model serving service
+  ansible.builtin.include_role:
+    name: redhat.ai.ilab_serve
+  vars:
+    ilab_serve_state: "{{ rhel_ai_serve_state }}"
+    ilab_serve_enabled: "{{ rhel_ai_serve_enabled | bool }}"
+    ilab_serve_restart_requested: "{{ __rhel_ai_config_result is changed }}"
+    ilab_serve_port_internal: "{{ rhel_ai_serve_port }}"

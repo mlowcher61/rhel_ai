@@ -1,0 +1,14 @@
+---
+- name: Create /etc/ilab directory
+  ansible.builtin.file:
+    path: /etc/ilab
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Opt out of Red Hat Insights telemetry
+  ansible.builtin.copy:
+    dest: /etc/ilab/insights-opt-out
+    content: ""
+    mode: "0644"
+  become: true

@@ -1,0 +1,9 @@
+---
+- name: Configure InstructLab serve settings
+  redhat.ai.ilab_config:
+    host_port: "{{ rhel_ai_serve_host }}:{{ rhel_ai_serve_port }}"
+    token: "{{ rhel_ai_serve_api_token }}"
+    backend: "{{ rhel_ai_serve_backend }}"
+    model_path: "{{ ansible_env.HOME }}/.cache/instructlab/models/{{ rhel_ai_model_name }}"
+    gpu_count: "{{ rhel_ai_serve_gpu_count | int }}"
+  register: __rhel_ai_config_result

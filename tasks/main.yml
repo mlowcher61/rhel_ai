@@ -1,0 +1,17 @@
+---
+- name: Validate required variables
+  ansible.builtin.assert:
+    that:
+      - rhel_ai_registry_username | length > 0
+      - rhel_ai_registry_password | length > 0
+    fail_msg: >-
+      rhel_ai_registry_username and rhel_ai_registry_password must be set.
+      Obtain credentials at https://access.redhat.com/terms-based-registry/
+
+- ansible.builtin.include_tasks: insights.yml
+  when: rhel_ai_insights_opt_out | bool
+
+- ansible.builtin.include_tasks: init.yml
+- ansible.builtin.include_tasks: download.yml
+- ansible.builtin.include_tasks: configure.yml
+- ansible.builtin.include_tasks: serve.yml

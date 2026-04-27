@@ -1,0 +1,4 @@
+---
+- name: Create initial InstructLab configuration
+  redhat.ai.ilab_init:
+    force: "{{ rhel_ai_config_force_init | bool }}"

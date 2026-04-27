@@ -1,0 +1,30 @@
+---
+# Example playbook — copy and customize vars for your environment.
+#
+# Install collections first:
+#   ansible-galaxy collection install -r requirements.yml
+#
+# Run:
+#   ansible-playbook playbooks/configure.yml -i inventory.ini \
+#     -e rhel_ai_registry_username=<RHN_user> \
+#     -e @vars/secrets.yml
+
+- name: Configure RHEL AI
+  hosts: rhelai
+  gather_facts: true
+  roles:
+    - role: mlowcher61.rhel_ai
+      vars:
+        # Registry credentials (required)
+        rhel_ai_registry_username: "{{ vault_registry_username }}"
+        rhel_ai_registry_password: "{{ vault_registry_password }}"
+
+        # Model — granite-8b-starter-v1 is the default; override as needed:
+        # rhel_ai_model_name: granite-8b-starter-v1
+        # rhel_ai_model_release: latest
+
+        # Serving
+        rhel_ai_serve_port: 8000
+        rhel_ai_serve_backend: vllm
+        rhel_ai_serve_gpu_count: 1
+        rhel_ai_serve_api_token: "{{ vault_api_token | default('') }}"

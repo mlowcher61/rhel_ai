@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: rhel_ai
+  author: mlowcher61
+  description: Configure RHEL AI using the redhat.ai and infra.ai Ansible collections
+  license: Apache-2.0
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+
+dependencies: []
